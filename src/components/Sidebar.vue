@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, inject, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useBookmarks } from "@/composables/useBookmarks";
 import { useBookmarksStore } from "@/stores/bookmarks";
@@ -36,6 +36,8 @@ const goTo = (path: string) => {
   router.push(path);
   emit("navigate");
 };
+
+const toggleCollapse = inject<() => void>("toggleCollapse", () => {});
 
 // Mapa id → ids de todos sus descendientes (subcategorías recursivas).
 const descendantMap = computed(() => {
@@ -271,6 +273,28 @@ const isFilterActiveForIds = (ids: string[]): boolean => {
 
 <template>
   <aside class="sidebar" :class="{ 'is-open': open }">
+    <button
+      type="button"
+      class="collapse-btn"
+      aria-label="Plegar menú"
+      title="Plegar menú"
+      @click="toggleCollapse"
+    >
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <rect x="3" y="3" width="18" height="18" rx="2" />
+        <line x1="9" y1="3" x2="9" y2="21" />
+        <polyline points="15 9 12 12 15 15" />
+      </svg>
+    </button>
     <div class="sidebar-scroll">
     <a
       href="/"
@@ -322,6 +346,9 @@ const isFilterActiveForIds = (ids: string[]): boolean => {
     <div class="quick-actions">
       <button class="quick-btn primary" @click="goTo('/edit')">
         + Nuevo bookmark
+      </button>
+      <button class="quick-btn" @click="goTo('/layouts')">
+        Layouts (spike)
       </button>
     </div>
 
@@ -572,6 +599,33 @@ const isFilterActiveForIds = (ids: string[]): boolean => {
   }
   .sidebar-scroll {
     padding-top: 56px;
+  }
+}
+
+.collapse-btn {
+  position: absolute;
+  top: 18px;
+  right: 12px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fg-faint, #a8a294);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+.collapse-btn:hover {
+  background: var(--bg-soft, #f3f1ec);
+  color: var(--fg, #1c1a14);
+}
+@media (max-width: 900px) {
+  .collapse-btn {
+    display: none;
   }
 }
 

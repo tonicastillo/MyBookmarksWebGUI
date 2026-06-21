@@ -10,6 +10,7 @@ const route = useRoute()
 const auth = useAuthStore()
 const autoSync = useAutoSync()
 const isSidebarOpen = ref(false)
+const isSidebarCollapsed = ref(localStorage.getItem('sidebar-collapsed') === '1')
 
 // Arranca la sincronización automática en cuanto hay sesión.
 watch(
@@ -28,7 +29,13 @@ const closeSidebar = () => {
   isSidebarOpen.value = false
 }
 
+const toggleCollapse = () => {
+  isSidebarCollapsed.value = !isSidebarCollapsed.value
+  localStorage.setItem('sidebar-collapsed', isSidebarCollapsed.value ? '1' : '0')
+}
+
 provide('toggleSidebar', toggleSidebar)
+provide('toggleCollapse', toggleCollapse)
 
 const isHome = computed(() => route.name === 'home')
 const showShell = computed(() => auth.isAuthenticated && route.name !== 'login')
@@ -40,7 +47,7 @@ watch(() => route.fullPath, () => {
 
 <template>
   <RouterView v-if="!showShell" />
-  <div v-else class="app-shell" :class="{ 'is-home': isHome }">
+  <div v-else class="app-shell" :class="{ 'is-home': isHome, 'sidebar-collapsed': isSidebarCollapsed }">
     <button
       v-if="!isHome"
       type="button"
@@ -62,6 +69,28 @@ watch(() => route.fullPath, () => {
         <line x1="3" y1="6" x2="21" y2="6" />
         <line x1="3" y1="12" x2="21" y2="12" />
         <line x1="3" y1="18" x2="21" y2="18" />
+      </svg>
+    </button>
+
+    <button
+      type="button"
+      class="expand-btn"
+      aria-label="Mostrar menú"
+      title="Mostrar menú"
+      @click="toggleCollapse"
+    >
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <rect x="3" y="3" width="18" height="18" rx="2" />
+        <line x1="9" y1="3" x2="9" y2="21" />
       </svg>
     </button>
 
@@ -95,8 +124,45 @@ watch(() => route.fullPath, () => {
   min-width: 0;
 }
 .main-inner {
-  max-width: 1180px;
+  max-width: 1440px;
+  margin: 0 auto;
   padding: 22px 28px 64px;
+}
+
+/* Sidebar plegable en escritorio */
+@media (min-width: 901px) {
+  .app-shell.sidebar-collapsed :deep(.sidebar) {
+    display: none;
+  }
+  .app-shell.sidebar-collapsed .main-inner {
+    padding-top: 60px;
+  }
+}
+
+.expand-btn {
+  display: none;
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 60;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  background: var(--bg-elev, #ffffff);
+  border: 0.5px solid var(--border, rgba(28, 26, 20, 0.12));
+  border-radius: 10px;
+  color: var(--fg, #1c1a14);
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(28, 26, 20, 0.06);
+  transition: background 120ms ease;
+}
+.expand-btn:hover {
+  background: var(--bg-soft, #f3f1ec);
+}
+@media (min-width: 901px) {
+  .app-shell.sidebar-collapsed .expand-btn {
+    display: grid;
+  }
 }
 
 .menu-btn {

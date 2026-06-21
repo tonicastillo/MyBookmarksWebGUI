@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '@/views/HomeView.vue'
 import EditView from '@/views/EditView.vue'
 import CategoriesView from '@/views/CategoriesView.vue'
+import LayoutBuilderView from '@/views/LayoutBuilderView.vue'
 import LoginView from '@/views/LoginView.vue'
 import UsersView from '@/views/UsersView.vue'
 import CredentialsView from '@/views/CredentialsView.vue'
@@ -26,6 +27,12 @@ const router = createRouter({
       path: '/categories',
       name: 'categories',
       component: CategoriesView,
+      meta: { requiresAuth: true }
+    },
+    {
+      path: '/layouts',
+      name: 'layouts',
+      component: LayoutBuilderView,
       meta: { requiresAuth: true }
     },
     {
