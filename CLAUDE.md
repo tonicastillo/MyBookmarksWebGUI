@@ -20,7 +20,8 @@ Aplicación Vue para gestionar y visualizar bookmarks personales. Almacenamiento
 ### Backend (Node.js + Express + better-sqlite3)
 - API REST contra SQLite local
 - Sirve imágenes estáticas desde `backend/data/images/` en `/images/{filename}`
-- Sin dependencias de red en runtime — la app funciona sin internet
+- Sin dependencias de red en runtime — la app funciona sin internet. Única excepción: el
+  autorrelleno (`backend/src/enrich/`), opcional, que usa OpenRouter con la clave de cada usuario
 
 ## Base de datos local
 
@@ -91,6 +92,7 @@ interface Category {
 | DELETE | `/api/bookmarks/:id`              | Borrar bookmark + imagen local si existe     |
 | POST   | `/api/bookmarks/:id/image`        | Upload multipart (campo `image`)             |
 | DELETE | `/api/bookmarks/:id/image`        | Borrar imagen local                          |
+| POST   | `/api/bookmarks/enrich`           | Propone nombre, subtítulo, categoría e icono para una URL (no guarda) |
 | GET    | `/api/bookmarks/tags`             | Lista de nombres de tags conocidos           |
 | GET    | `/api/categories`                 | Lista todas las categorías                   |
 | GET    | `/api/categories/:id`             | Una categoría                                |
@@ -173,6 +175,7 @@ replicarla en `extension/lib/search.js`.
 ```env
 PORT=3003
 PUBLIC_BASE_URL=             # vacío en dev (Vite proxy /images → backend)
+CREDENTIALS_SECRET=          # openssl rand -base64 32; cifra las claves de OpenRouter
 ```
 
 ## Comandos
@@ -188,6 +191,10 @@ cd backend
 npm run dev
 npm run build
 npm start
+pnpm test                    # node:test, src/*/*.test.ts
+
+# Extensión
+node --test extension/lib/page.test.mjs
 ```
 
 ## Convenciones de Código

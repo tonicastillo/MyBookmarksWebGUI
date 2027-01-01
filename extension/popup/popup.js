@@ -1,7 +1,9 @@
 import {
   getSettings, getCache, isStale, syncFromServer, login, resolveUrl, originPattern, AuthError
 } from '../lib/data.js'
+import { getActiveTab } from '../lib/page.js'
 import { buildIndex, buildTree, search } from '../lib/search.js'
+import { openAddPanel } from './add.js'
 
 const $ = (id) => document.getElementById(id)
 const queryInput = $('query')
@@ -367,6 +369,26 @@ queryInput.addEventListener('keydown', (event) => {
   }
 })
 
+// --- Añadir la página actual ---------------------------------------------
+
+const addBtn = $('add-open-panel')
+
+addBtn.addEventListener('click', async () => {
+  // Sin caché no hay categorías ni forma de detectar duplicados.
+  if (!state.cache) await refresh()
+  if (!state.cache) return
+  await openAddPanel({
+    serverUrl: state.serverUrl,
+    cache: state.cache,
+    onSaved: async (message) => {
+      await refresh()
+      if (bannerEl.hidden) showBanner(message)
+    },
+    onAuthError: showLogin,
+    onClose: () => queryInput.focus()
+  })
+})
+
 refreshBtn.addEventListener('click', refresh)
 $('open-options').addEventListener('click', () => chrome.runtime.openOptionsPage())
 $('open-app').addEventListener('click', () => state.serverUrl && openUrl(state.serverUrl, 'new'))
@@ -398,6 +420,7 @@ const init = async () => {
     return
   }
 
+  addBtn.hidden = !(await getActiveTab())
   if (isStale(state.cache)) refresh()
 }
 

@@ -42,12 +42,15 @@ const request = async (serverUrl, path, init = {}) => {
   const response = await fetch(`${serverUrl}${path}`, {
     credentials: 'include',
     ...init,
-    headers: { 'Content-Type': 'application/json', ...init.headers }
+    // Con FormData, el navegador pone su propio Content-Type con el separador.
+    headers: init.body instanceof FormData ? {} : { 'Content-Type': 'application/json', ...init.headers }
   })
   const body = await response.json().catch(() => null)
   if (response.status === 401) throw new AuthError(body?.error || 'No autenticado')
   if (!response.ok || !body?.success) {
-    throw new Error(body?.error || `Error ${response.status} en ${path}`)
+    const error = new Error(body?.error || `Error ${response.status} en ${path}`)
+    error.code = body?.details?.code
+    throw error
   }
   return body.data
 }
@@ -59,6 +62,20 @@ export const login = (serverUrl, username, password) =>
   })
 
 export const fetchMe = (serverUrl) => request(serverUrl, '/api/auth/me')
+
+/** Propone nombre, descripción, categoría e icono para una página. No guarda nada. */
+export const enrich = (serverUrl, url, page) =>
+  request(serverUrl, '/api/bookmarks/enrich', { method: 'POST', body: JSON.stringify({ url, page }) })
+
+export const createBookmark = (serverUrl, input) =>
+  request(serverUrl, '/api/bookmarks', { method: 'POST', body: JSON.stringify(input) })
+
+export const uploadImage = async (serverUrl, id, dataUrl) => {
+  const blob = await (await fetch(dataUrl)).blob()
+  const body = new FormData()
+  body.append('image', blob, 'icon')
+  return request(serverUrl, `/api/bookmarks/${id}/image`, { method: 'POST', body })
+}
 
 /** Descarga bookmarks y categorías y los guarda en caché. Devuelve la caché nueva. */
 export const syncFromServer = async () => {

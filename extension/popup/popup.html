@@ -10,6 +10,7 @@
   <header class="search">
     <span id="scope" class="scope" hidden></span>
     <input id="query" type="search" placeholder="Buscar bookmarks…" autocomplete="off" spellcheck="false" autofocus>
+    <button id="add-open-panel" type="button" title="Añadir esta página" aria-label="Añadir esta página" hidden>＋</button>
   </header>
 
   <div id="banner" class="banner" hidden></div>
@@ -21,6 +22,32 @@
     <button type="submit">Entrar</button>
     <p id="login-error" class="error" hidden></p>
   </form>
+
+  <section id="add" class="add" aria-label="Añadir esta página" hidden>
+    <div id="add-duplicate" hidden>
+      <p class="add-title">Ya la tienes guardada</p>
+      <p id="add-duplicate-name" class="add-url"></p>
+      <div class="add-actions">
+        <button type="button" data-add-close>Volver</button>
+        <button id="add-open" type="button" class="primary">Abrir ficha</button>
+      </div>
+    </div>
+    <form id="add-form">
+      <p class="add-title">Añadir esta página</p>
+      <p id="add-url" class="add-url"></p>
+      <div class="add-row">
+        <img id="add-icon" class="add-icon" alt="Icono" hidden>
+        <label>Nombre<input id="add-name" type="text" autocomplete="off" required></label>
+      </div>
+      <label>Subtítulo<input id="add-subtitle" type="text" autocomplete="off"></label>
+      <label>Categoría<select id="add-category"></select></label>
+      <p id="add-status" class="add-status" role="status" hidden></p>
+      <div class="add-actions">
+        <button type="button" data-add-close>Cancelar</button>
+        <button id="add-save" type="submit" class="primary">Guardar</button>
+      </div>
+    </form>
+  </section>
 
   <main id="results" class="results" tabindex="-1"></main>
 

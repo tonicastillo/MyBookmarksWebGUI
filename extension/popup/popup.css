@@ -250,4 +250,86 @@ body {
   text-align: center;
 }
 
+/* Añadir esta página */
+#add-open-panel {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-soft);
+  color: var(--text);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+#add-open-panel:hover { border-color: var(--accent); }
+
+.adding .search, .adding .results, .adding .footer, .adding .banner, .adding .login { display: none; }
+
+.add { padding: 14px; overflow-y: auto; }
+.add form { display: flex; flex-direction: column; gap: 10px; }
+.add-title { margin: 0; font-size: 14px; font-weight: 600; }
+
+.add-url {
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.add-row { display: flex; align-items: flex-end; gap: 10px; }
+
+.add label {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.add input, .add select {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-soft);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.add-icon {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  object-fit: contain;
+}
+
+.add-status { margin: 0; color: var(--text-dim); font-size: 12px; }
+.add-status .link { text-decoration: underline; }
+.add-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+.add-actions button {
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.add-actions .primary { border-color: var(--accent); background: var(--accent); color: #fff; font-weight: 600; }
+.add-actions .primary:disabled { opacity: 0.5; cursor: default; }
+
 [hidden] { display: none !important; }
