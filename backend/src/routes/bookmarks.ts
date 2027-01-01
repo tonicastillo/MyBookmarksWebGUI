@@ -15,6 +15,11 @@ import {
   getAllTags,
   type BookmarkInput
 } from '../db/queries/bookmarks.js'
+import { getAllCategories } from '../db/queries/categories.js'
+import { getCredentialsByUser } from '../db/queries/credentials.js'
+import { enrichBookmark, type EnrichResult } from '../enrich/index.js'
+import { getOpenRouterConfig, OPENROUTER_TYPE } from '../lib/openrouterCredential.js'
+import { SecretError } from '../lib/secrets.js'
 import type { AlternateUrl, ApiResponse, Bookmark } from '../types/index.js'
 
 const router: IRouter = Router()
@@ -37,8 +42,9 @@ const ALLOWED_MIME: Record<string, string> = {
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/
 const CSS_COLOR_RE = /^(#[0-9a-fA-F]{3,8}|rgb\([^)]+\)|rgba\([^)]+\)|hsl\([^)]+\)|hsla\([^)]+\))$/
 
-const sendError = (res: Response, status: number, message: string) => {
+const sendError = (res: Response, status: number, message: string, details?: Record<string, unknown>) => {
   const response: ApiResponse<null> = { success: false, data: null, error: message }
+  if (details) response.details = details
   res.status(status).json(response)
 }
 
@@ -142,6 +148,39 @@ router.get('/tags', (req, res) => {
     const response: ApiResponse<string[]> = { success: true, data: getAllTags(req.user!.id) }
     res.json(response)
   } catch (err) {
+    console.error(err)
+    sendError(res, 500, err instanceof Error ? err.message : 'Unknown error')
+  }
+})
+
+const isHttpUrl = (value: unknown): value is string => {
+  if (typeof value !== 'string') return false
+  try {
+    return /^https?:$/.test(new URL(value).protocol)
+  } catch {
+    return false
+  }
+}
+
+// Propone datos para un bookmark a partir de su URL. No guarda nada.
+router.post('/enrich', async (req, res) => {
+  try {
+    const body = req.body as { url?: unknown; page?: unknown }
+    if (!isHttpUrl(body?.url)) return sendError(res, 400, 'url debe ser una dirección http o https')
+
+    const userId = req.user!.id
+    const credential = getCredentialsByUser(userId, OPENROUTER_TYPE)[0]
+    if (!credential) {
+      return sendError(res, 409, 'Añade tu clave de OpenRouter para usar el autorrelleno', { code: 'OPENROUTER_KEY_MISSING' })
+    }
+    const config = getOpenRouterConfig(credential.data)
+    const data = await enrichBookmark({ url: body.url, page: body.page }, { categories: getAllCategories(userId), config })
+    const response: ApiResponse<EnrichResult> = { success: true, data }
+    res.json(response)
+  } catch (err) {
+    if (err instanceof SecretError) {
+      return sendError(res, 409, 'No se puede leer tu clave de OpenRouter. Vuelve a introducirla.', { code: 'OPENROUTER_KEY_UNREADABLE' })
+    }
     console.error(err)
     sendError(res, 500, err instanceof Error ? err.message : 'Unknown error')
   }
