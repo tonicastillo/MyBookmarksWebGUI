@@ -1,5 +1,5 @@
 import axios from 'axios'
-import type { AlternateUrl, Bookmark, Category, ApiResponse } from '@/types'
+import type { AlternateUrl, Bookmark, Category, ApiResponse, EnrichResult } from '@/types'
 
 const api = axios.create({
   baseURL: '/api',
@@ -49,6 +49,11 @@ export interface ManagedUser {
   username: string
   isAdmin: boolean
   createdAt: string
+}
+
+export const enrichBookmarkApi = async (url: string): Promise<EnrichResult> => {
+  const response = await api.post<ApiResponse<EnrichResult>>('/bookmarks/enrich', { url })
+  return unwrap(response)
 }
 
 export const login = async (username: string, password: string): Promise<AuthUser> => {

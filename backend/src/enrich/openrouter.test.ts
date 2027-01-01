@@ -3,6 +3,12 @@ import { test } from 'node:test'
 import type { Category } from '../types/index.js'
 import { buildRequest, inferBookmark, stripUrl } from './openrouter.js'
 
+interface RequestShape {
+  model: string
+  provider: { require_parameters: boolean }
+  response_format: { json_schema: { strict: boolean; schema: { properties: { category: { enum: string[] } } } } }
+}
+
 const categories: Category[] = [
   { id: 'uuid-apps', name: '💾 Apps', order: 1 },
   { id: 'uuid-mac', name: 'Mac', order: 2, padreId: 'uuid-apps' }
@@ -29,7 +35,7 @@ test('la petición lleva referencias en lugar de ids y exige el esquema', () => 
   assert.ok(body.includes('💾 Apps > Mac'))
   assert.ok(!body.includes('uuid-'))
   assert.ok(!body.includes('secreto'))
-  const typed = request as any
+  const typed = request as unknown as RequestShape
   assert.equal(typed.model, 'a/b')
   assert.equal(typed.provider.require_parameters, true)
   assert.equal(typed.response_format.json_schema.strict, true)
@@ -37,7 +43,7 @@ test('la petición lleva referencias en lugar de ids y exige el esquema', () => 
 })
 
 test('sin categorías solo se puede responder none', () => {
-  const typed = buildRequest({ ...input, categories: [] }, 'a/b') as any
+  const typed = buildRequest({ ...input, categories: [] }, 'a/b') as unknown as RequestShape
   assert.deepEqual(typed.response_format.json_schema.schema.properties.category.enum, ['none'])
 })
 
@@ -68,7 +74,7 @@ test('recorta los textos y quita saltos de línea', async () => {
 test('distingue los errores de OpenRouter sin filtrar la clave', async () => {
   const cases: Array<[number, string]> = [[401, 'AI_KEY_REJECTED'], [403, 'AI_KEY_REJECTED'], [402, 'AI_NO_CREDIT'], [429, 'AI_RATE_LIMITED'], [500, 'AI_FAILED']]
   for (const [status, code] of cases) {
-    await assert.rejects(inferBookmark(input, config, respond(status, { error: { message: 'sk-or-secreta' } })), (err: any) => {
+    await assert.rejects(inferBookmark(input, config, respond(status, { error: { message: 'sk-or-secreta' } })), (err: { code: string; message: string }) => {
       assert.equal(err.code, code)
       assert.ok(!err.message.includes('sk-or-secreta'))
       return true

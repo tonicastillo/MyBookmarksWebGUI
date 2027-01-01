@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch, watchEffect } from "vue";
+import { computed, onMounted, ref, watch, watchEffect } from "vue";
 import type { AlternateUrl, Bookmark } from "@/types";
 import { useCategoriesStore } from "@/stores/categories";
 import { useBookmarksStore } from "@/stores/bookmarks";
+import { useCredentialsStore } from "@/stores/credentials";
+import { useEnrich } from "@/composables/useEnrich";
 import type { BookmarkInput } from "@/api/client";
 import CategoryColorPicker from "@/components/CategoryColorPicker.vue";
 import { buildImageStyle } from "@/composables/useImageStyle";
@@ -513,6 +515,63 @@ const handlePaste = () => {
   }
 };
 
+const credentialsStore = useCredentialsStore();
+const {
+  loading: enriching,
+  messages: enrichMessages,
+  needsKey: enrichNeedsKey,
+  run: runEnrich,
+} = useEnrich();
+
+onMounted(() => credentialsStore.loadCredentials());
+
+const isHttpUrl = (value: string): boolean => {
+  try {
+    return /^https?:$/.test(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+};
+
+const applyIcon = (dataUrl: string, mime: string) => {
+  const file = dataUrlToFile(dataUrl, mime);
+  if (!file) return;
+  imageFile.value = file;
+  imagePreview.value = dataUrl;
+  removeImage.value = false;
+  if (mime === "image/svg+xml") loadSvgFromFile(file);
+};
+
+// Rellena solo lo que esté vacío al llegar la respuesta: nunca pisa lo escrito.
+const enrichFromUrl = async () => {
+  const target = url.value.trim();
+  if (!isHttpUrl(target)) return;
+  const startedId = props.bookmark?.id;
+  const result = await runEnrich(
+    target,
+    () =>
+      url.value.trim() === target &&
+      props.bookmark?.id === startedId &&
+      !isMegaCard.value,
+  );
+  if (!result) return;
+  if (!name.value.trim()) name.value = result.name;
+  if (!subtitle.value.trim()) subtitle.value = result.subtitle;
+  if (!categoryId.value && !parentBookmarkId.value && result.categoryId) {
+    categoryId.value = result.categoryId;
+  }
+  if (!currentImageUrl.value && result.icon) {
+    applyIcon(result.icon.dataUrl, result.icon.mime);
+  }
+};
+
+// Automático solo al crear desde cero y con clave de OpenRouter guardada.
+const handleUrlChange = () => {
+  if (props.bookmark || props.prefill || isMegaCard.value) return;
+  if (credentialsStore.byType("openrouter").length === 0) return;
+  enrichFromUrl();
+};
+
 const addTag = (tag: string) => {
   const trimmed = tag.trim();
   if (!trimmed) return;
@@ -947,10 +1006,41 @@ watch(
         </div>
 
         <template v-if="!isMegaCard">
-          <label class="field">
-            <span class="label">URL</span>
-            <input v-model="url" type="url" placeholder="https://…" />
-          </label>
+          <div class="field">
+            <label class="label" for="bm-url">URL</label>
+            <div class="url-row">
+              <input
+                id="bm-url"
+                v-model="url"
+                type="url"
+                placeholder="https://…"
+                @change="handleUrlChange"
+              />
+              <button
+                type="button"
+                class="enrich-btn"
+                title="Rellenar los campos vacíos a partir de la URL"
+                :disabled="enriching || !isHttpUrl(url.trim())"
+                @click="enrichFromUrl"
+              >
+                ✨ Rellenar
+              </button>
+            </div>
+            <p v-if="enriching" class="enrich-status" role="status">
+              Obteniendo datos…
+            </p>
+            <p v-else-if="enrichNeedsKey" class="enrich-status" role="status">
+              {{ enrichMessages[0] }}.
+              <a href="/settings/credentials" target="_blank">Abrir Conexiones</a>
+            </p>
+            <p
+              v-else-if="enrichMessages.length > 0"
+              class="enrich-status"
+              role="status"
+            >
+              {{ enrichMessages.join(" · ") }}
+            </p>
+          </div>
 
           <div class="field">
             <div class="alt-urls-header">
@@ -1412,6 +1502,39 @@ watch(
 .field input:focus,
 .field select:focus {
   border-color: var(--fg-mid, #4a463c);
+}
+.url-row {
+  display: flex;
+  gap: 8px;
+}
+.url-row input {
+  flex: 1;
+  min-width: 0;
+}
+.enrich-btn {
+  flex: none;
+  height: 34px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 13px;
+  background: var(--bg-elev, #ffffff);
+  border: 0.5px solid var(--border, rgba(28, 26, 20, 0.16));
+  border-radius: 8px;
+  color: var(--fg, #1c1a14);
+  cursor: pointer;
+}
+.enrich-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.enrich-status {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--fg-mid, #4a463c);
+}
+.enrich-status a {
+  color: inherit;
+  text-decoration: underline;
 }
 .field.toggle {
   flex-direction: row;

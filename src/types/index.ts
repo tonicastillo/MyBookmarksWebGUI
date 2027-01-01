@@ -85,3 +85,12 @@ export interface Credential {
   createdAt: string
   updatedAt: string
 }
+
+/** Datos propuestos por el servidor a partir de una URL. */
+export interface EnrichResult {
+  name: string
+  subtitle: string
+  categoryId: string | null
+  icon: { dataUrl: string; mime: string; source: string } | null
+  warnings: Array<{ code: string; message: string }>
+}
