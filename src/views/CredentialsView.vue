@@ -2,7 +2,12 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useCredentialsStore } from '@/stores/credentials'
-import { CREDENTIAL_TYPES, getCredentialType, type CredentialTypeDef } from '@/credentials/registry'
+import {
+  CREDENTIAL_TYPES,
+  getCredentialType,
+  type CredentialFieldDef,
+  type CredentialTypeDef
+} from '@/credentials/registry'
 import type { ApiError } from '@/api/client'
 import type { Credential } from '@/types'
 
@@ -80,8 +85,9 @@ const buildDataPayload = (def: CredentialTypeDef, source: Record<string, string>
   return out
 }
 
-const validateRequired = (def: CredentialTypeDef, source: Record<string, string>): string | null => {
+const validateRequired = (def: CredentialTypeDef, source: Record<string, string>, editing = false): string | null => {
   for (const field of def.fields) {
+    if (editing && field.secretOnEdit) continue
     if (field.required && !(source[field.key]?.trim())) {
       return `El campo "${field.label}" es obligatorio.`
     }
@@ -122,6 +128,12 @@ const onCreate = async () => {
   }
 }
 
+const editPlaceholder = (field: CredentialFieldDef, cred: Credential): string | undefined => {
+  if (!field.secretOnEdit) return field.placeholder
+  const last4 = cred.data[`${field.key}Last4`]
+  return `•••• ${typeof last4 === 'string' ? last4 : ''} (vacío = no cambiar)`
+}
+
 const startEdit = (cred: Credential) => {
   editingId.value = cred.id
   editName.value = cred.name
@@ -151,7 +163,7 @@ const onSaveEdit = async () => {
     editError.value = 'El nombre es obligatorio.'
     return
   }
-  const missing = validateRequired(def, editData)
+  const missing = validateRequired(def, editData, true)
   if (missing) {
     editError.value = missing
     return
@@ -219,7 +231,8 @@ onMounted(() => {
       <h1>Conexiones</h1>
       <p class="hint">
         Conexiones a tus servidores (Unraid, Home Assistant, …) que los widgets seleccionan en lugar de
-        copiar URL y token cada vez. Cada usuario ve solo las suyas.
+        copiar URL y token cada vez, y tu clave de OpenRouter para rellenar bookmarks con IA. Cada usuario
+        ve solo las suyas.
       </p>
     </header>
 
@@ -299,7 +312,7 @@ onMounted(() => {
                     <input
                       v-model="editData[field.key]"
                       :type="field.type"
-                      :placeholder="field.placeholder"
+                      :placeholder="editPlaceholder(field, cred)"
                       autocomplete="off"
                     />
                     <p v-if="field.hint" class="field-hint">{{ field.hint }}</p>

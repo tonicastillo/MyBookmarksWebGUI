@@ -7,6 +7,8 @@ import {
   deleteCredential,
   getCredentialUsage
 } from '../db/queries/credentials.js'
+import { OPENROUTER_TYPE, toPublic, toStored, type StoredOpenRouter } from '../lib/openrouterCredential.js'
+import { SecretError } from '../lib/secrets.js'
 import type { ApiResponse, Credential } from '../types/index.js'
 
 const router: IRouter = Router()
@@ -17,7 +19,7 @@ const sendError = (res: Response, status: number, message: string, details?: Rec
   res.status(status).json(response)
 }
 
-const KNOWN_TYPES = new Set<string>(['unraid', 'homeassistant', 'synology-nas'])
+const KNOWN_TYPES = new Set<string>(['unraid', 'homeassistant', 'synology-nas', OPENROUTER_TYPE])
 
 const validateData = (value: unknown): Record<string, unknown> => {
   if (value === null || value === undefined) return {}
@@ -27,11 +29,26 @@ const validateData = (value: unknown): Record<string, unknown> => {
   return value as Record<string, unknown>
 }
 
+const storedOpenRouter = (credential: Credential): StoredOpenRouter =>
+  credential.data as unknown as StoredOpenRouter
+
+/** La clave de OpenRouter no se devuelve nunca; el resto de credenciales sale tal cual. */
+const forClient = (credential: Credential): Credential =>
+  credential.type === OPENROUTER_TYPE
+    ? { ...credential, data: toPublic(storedOpenRouter(credential)) }
+    : credential
+
+const sendSaveError = (res: Response, err: unknown) => {
+  if (err instanceof SecretError) return sendError(res, 503, err.message, { code: err.code })
+  console.error(err)
+  sendError(res, 400, err instanceof Error ? err.message : 'Unknown error')
+}
+
 router.get('/', (req, res) => {
   try {
     const type = typeof req.query.type === 'string' ? req.query.type : undefined
     const credentials = getCredentialsByUser(req.user!.id, type)
-    const response: ApiResponse<Credential[]> = { success: true, data: credentials }
+    const response: ApiResponse<Credential[]> = { success: true, data: credentials.map(forClient) }
     res.json(response)
   } catch (err) {
     console.error(err)
@@ -48,14 +65,17 @@ router.post('/', (req, res) => {
     if (!KNOWN_TYPES.has(type)) return sendError(res, 400, `type desconocido: ${type}`)
     if (!name) return sendError(res, 400, 'name es obligatorio')
     if (name.length > 80) return sendError(res, 400, 'name no puede superar 80 caracteres')
-    const data = validateData(body?.data)
+    const input = validateData(body?.data)
+    if (type === OPENROUTER_TYPE && getCredentialsByUser(req.user!.id, type).length > 0) {
+      return sendError(res, 409, 'Ya tienes una clave de OpenRouter. Edítala.')
+    }
+    const data = type === OPENROUTER_TYPE ? { ...toStored(input) } : input
 
     const credential = createCredential({ userId: req.user!.id, type, name, data })
-    const response: ApiResponse<Credential> = { success: true, data: credential }
+    const response: ApiResponse<Credential> = { success: true, data: forClient(credential) }
     res.status(201).json(response)
   } catch (err) {
-    console.error(err)
-    sendError(res, 400, err instanceof Error ? err.message : 'Unknown error')
+    sendSaveError(res, err)
   }
 })
 
@@ -74,14 +94,16 @@ router.put('/:id', (req, res) => {
       patch.name = trimmed
     }
     if (body?.data !== undefined) {
-      patch.data = validateData(body.data)
+      const input = validateData(body.data)
+      patch.data = existing.type === OPENROUTER_TYPE
+        ? { ...toStored(input, storedOpenRouter(existing)) }
+        : input
     }
     const updated = updateCredential(req.params.id, req.user!.id, patch)
-    const response: ApiResponse<Credential> = { success: true, data: updated! }
+    const response: ApiResponse<Credential> = { success: true, data: forClient(updated!) }
     res.json(response)
   } catch (err) {
-    console.error(err)
-    sendError(res, 400, err instanceof Error ? err.message : 'Unknown error')
+    sendSaveError(res, err)
   }
 })
 

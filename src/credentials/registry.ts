@@ -5,9 +5,11 @@ export interface CredentialFieldDef {
   placeholder?: string
   required?: boolean
   hint?: string
+  /** El servidor no devuelve el valor: al editar, dejarlo vacío conserva el actual. */
+  secretOnEdit?: boolean
 }
 
-export type CredentialCategory = 'docker' | 'home-automation' | 'nas'
+export type CredentialCategory = 'docker' | 'home-automation' | 'nas' | 'ai'
 
 export interface CredentialTypeDef {
   type: string
@@ -117,6 +119,30 @@ export const CREDENTIAL_TYPES: CredentialTypeDef[] = [
         type: 'password',
         placeholder: '••••••••',
         required: true
+      }
+    ]
+  },
+  {
+    type: 'openrouter',
+    displayName: 'OpenRouter (IA)',
+    description: 'Tu clave de OpenRouter para rellenar automáticamente los bookmarks nuevos. Se guarda cifrada.',
+    category: 'ai',
+    fields: [
+      {
+        key: 'apiKey',
+        label: 'Clave de API',
+        type: 'password',
+        placeholder: 'sk-or-v1-…',
+        required: true,
+        secretOnEdit: true,
+        hint: 'Créala en openrouter.ai/keys. El coste va a tu cuenta.'
+      },
+      {
+        key: 'model',
+        label: 'Modelo (opcional)',
+        type: 'text',
+        placeholder: 'anthropic/claude-haiku-5.5',
+        hint: 'Debe admitir structured outputs.'
       }
     ]
   }
