@@ -5,7 +5,10 @@ import { buildRequest, inferBookmark, stripUrl } from './openrouter.js'
 
 interface RequestShape {
   model: string
-  provider: { require_parameters: boolean }
+  temperature?: number
+  provider?: unknown
+  max_tokens: number
+  reasoning: { effort: string }
   response_format: { json_schema: { strict: boolean; schema: { properties: { category: { enum: string[] } } } } }
 }
 
@@ -37,9 +40,17 @@ test('la petición lleva referencias en lugar de ids y exige el esquema', () => 
   assert.ok(!body.includes('secreto'))
   const typed = request as unknown as RequestShape
   assert.equal(typed.model, 'a/b')
-  assert.equal(typed.provider.require_parameters, true)
   assert.equal(typed.response_format.json_schema.strict, true)
   assert.deepEqual(typed.response_format.json_schema.schema.properties.category.enum, ['c1', 'c2', 'none'])
+})
+
+test('no excluye modelos por parámetros que no admiten y deja margen al razonamiento', () => {
+  // claude-haiku-5.5 no admite temperature: con require_parameters no quedaría ningún proveedor.
+  const typed = buildRequest(input, 'a/b') as unknown as RequestShape
+  assert.equal(typed.temperature, undefined)
+  assert.equal(typed.provider, undefined)
+  assert.equal(typed.reasoning.effort, 'low')
+  assert.ok(typed.max_tokens >= 4000)
 })
 
 test('sin categorías solo se puede responder none', () => {
@@ -72,7 +83,7 @@ test('recorta los textos y quita saltos de línea', async () => {
 })
 
 test('distingue los errores de OpenRouter sin filtrar la clave', async () => {
-  const cases: Array<[number, string]> = [[401, 'AI_KEY_REJECTED'], [403, 'AI_KEY_REJECTED'], [402, 'AI_NO_CREDIT'], [429, 'AI_RATE_LIMITED'], [500, 'AI_FAILED']]
+  const cases: Array<[number, string]> = [[401, 'AI_KEY_REJECTED'], [403, 'AI_KEY_REJECTED'], [402, 'AI_NO_CREDIT'], [429, 'AI_RATE_LIMITED'], [400, 'AI_MODEL_UNAVAILABLE'], [404, 'AI_MODEL_UNAVAILABLE'], [500, 'AI_FAILED']]
   for (const [status, code] of cases) {
     await assert.rejects(inferBookmark(input, config, respond(status, { error: { message: 'sk-or-secreta' } })), (err: { code: string; message: string }) => {
       assert.equal(err.code, code)

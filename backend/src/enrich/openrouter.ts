@@ -14,12 +14,13 @@ export interface AiResult {
   iconQuery: string
 }
 
-export type AiErrorCode = 'AI_KEY_REJECTED' | 'AI_NO_CREDIT' | 'AI_RATE_LIMITED' | 'AI_FAILED'
+export type AiErrorCode = 'AI_KEY_REJECTED' | 'AI_NO_CREDIT' | 'AI_RATE_LIMITED' | 'AI_MODEL_UNAVAILABLE' | 'AI_FAILED'
 
 const MESSAGES: Record<AiErrorCode, string> = {
   AI_KEY_REJECTED: 'OpenRouter ha rechazado tu clave',
   AI_NO_CREDIT: 'Tu cuenta de OpenRouter no tiene saldo',
   AI_RATE_LIMITED: 'Demasiadas peticiones a OpenRouter',
+  AI_MODEL_UNAVAILABLE: 'El modelo elegido no está disponible. Revísalo en Conexiones',
   AI_FAILED: 'La IA no ha respondido'
 }
 
@@ -76,9 +77,11 @@ export const buildRequest = ({ url, page, categories }: AiInput, model: string):
   }
   return {
     model,
-    temperature: 0,
-    max_tokens: 1000,
-    provider: { require_parameters: true },
+    // Sin `temperature` ni `require_parameters`: los modelos que no admiten algún parámetro
+    // quedarían sin proveedor. OpenRouter ya prefiere los que admiten `response_format`.
+    // El razonamiento gasta del mismo límite de tokens que la respuesta.
+    max_tokens: 4000,
+    reasoning: { effort: 'low' },
     messages: [
       { role: 'system', content: SYSTEM_PROMPT },
       { role: 'user', content: JSON.stringify(data) }
@@ -108,6 +111,7 @@ const errorCodeFor = (status: number): AiErrorCode => {
   if (status === 401 || status === 403) return 'AI_KEY_REJECTED'
   if (status === 402) return 'AI_NO_CREDIT'
   if (status === 429) return 'AI_RATE_LIMITED'
+  if (status === 400 || status === 404) return 'AI_MODEL_UNAVAILABLE'
   return 'AI_FAILED'
 }
 

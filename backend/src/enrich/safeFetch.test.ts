@@ -34,6 +34,7 @@ const withServer = async (run: (base: string) => Promise<void>) => {
     if (req.url === '/redirect') return res.writeHead(302, { location: '/gzip' }).end()
     if (req.url === '/evil') return res.writeHead(302, { location: 'http://10.0.0.1/' }).end()
     if (req.url === '/loop') return res.writeHead(302, { location: '/loop' }).end()
+    if (req.url === '/switch') return void req.socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: x\r\nConnection: Upgrade\r\n\r\n')
     if (req.url === '/slow') return void res.writeHead(200).write('a')
     res.writeHead(404).end()
   })
@@ -68,4 +69,9 @@ test('revalida cada redirección y corta los bucles', () => withServer(async (ba
 test('corta por tiempo y rechaza errores HTTP', () => withServer(async (base) => {
   await assert.rejects(local(`${base}/slow`, { timeoutMs: 150 }), /tiempo/)
   await assert.rejects(local(`${base}/nada`), /404/)
+}))
+
+test('una respuesta 101 no deja la petición colgada', () => withServer(async (base) => {
+  const hung = new Promise((_, reject) => setTimeout(() => reject(new Error('COLGADA')), 1500).unref())
+  await assert.rejects(Promise.race([local(`${base}/switch`, { timeoutMs: 300 }), hung]), (err: Error) => err.message !== 'COLGADA')
 }))

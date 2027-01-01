@@ -88,6 +88,8 @@ const openRequest = (url: URL, lookup: LookupFunction, signal: AbortSignal, acce
         headers: { 'User-Agent': USER_AGENT, Accept: accept, 'Accept-Encoding': 'gzip, deflate, br', 'Accept-Language': 'es,en;q=0.8' }
       }, resolve)
       .on('error', reject)
+      // Un 101 cierra la petición sin 'response' ni 'error'. Tras resolver no tiene efecto.
+      .on('close', () => reject(new Error('Conexión cerrada sin respuesta')))
   })
 
 const readBody = (response: http.IncomingMessage, maxBytes: number) =>

@@ -93,7 +93,7 @@ global de OpenRouter.
 ## Ficha web
 
 - **Al crear:** se lanza al salir del campo URL si es válida y ha cambiado. Solo rellena
-  campos vacíos. No se lanza en mega cards ni al duplicar.
+  campos vacíos o que aún tengan lo puesto por el autorrelleno (al corregir la URL). No se lanza en mega cards ni al duplicar.
 - **Al editar:** solo con el botón ✨. También rellena únicamente los campos vacíos.
 - El icono entra como una imagen subida, así que escala, fondo y edición de SVG siguen igual.
 - Si llega una respuesta de una URL anterior, se ignora.

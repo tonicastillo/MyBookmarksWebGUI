@@ -23,12 +23,44 @@ test('quita DOCTYPE y entidades propias', () => {
   assert.ok(out.startsWith('<svg'))
 })
 
-test('acepta reglas CSS sencillas y descarta las peligrosas', () => {
-  assert.ok(run('<style>.cls-1,#b{fill:#f00}path{stroke:red}</style>').includes('.cls-1'))
-  for (const css of ['@import "x";', '.a{fill:url(https://e.com)}', '.a{fill:\\75rl(x)}', 'body{display:none}', '*{display:none}', '.a{}&lt;/style&gt;&lt;img src=x onerror=y&gt;']) {
-    assert.ok(!run(`<style>${css}</style>`).includes('<style'), css)
+test('aplica el CSS a cada elemento y no deja hojas de estilo ni clases', () => {
+  const out = run('<style>/* x */ path{stroke:red;fill:blue} .cls-1, #b{fill:#f00}</style><path class="cls-1" d="M1 1"/><path id="b" d="M2 2"/><g/>')
+  assert.ok(!out.includes('<style') && !out.includes('class='))
+  assert.match(out, /<path style="stroke:red;fill:#f00" d="M1 1">/)
+  assert.match(out, /<path style="stroke:red;fill:#f00" id="b" d="M2 2">/)
+  assert.ok(out.includes('<g></g>'))
+})
+
+test('el estilo del elemento gana a la hoja, y esta a los atributos', () => {
+  const out = run('<style>.a{fill:#111;opacity:.5}</style><path class="a" fill="#333" style="fill:#222"/>')
+  assert.ok(out.includes('style="fill:#222;opacity:.5"'))
+})
+
+test('ignora las reglas que no entiende y conserva el resto', () => {
+  const out = run('<style>@import "x";@media (prefers-color-scheme:dark){path{fill:#fff}}g path{fill:#eee}.a{fill:#f00}</style><path class="a"/>')
+  assert.ok(out.includes('style="fill:#f00"') && !out.includes('#fff') && !out.includes('#eee'))
+})
+
+test('descarta CSS que carga recursos o altera la página', () => {
+  for (const css of [
+    'fill:image-set("https://e.com" 1x)', 'fill:url(https://e.com)', 'fill:\\75rl(x)', 'position:fixed', 'width:100vw',
+    'background:red', 'z-index:9', 'fill:var(--x)', 'fill:url(#a) url(//e.com)', 'filter:url("//e.com#a")'
+  ]) {
+    assert.ok(!run(`<path style='${css}'/>`).includes('style='), css)
+    assert.ok(!run(`<style>path{${css}}</style><path/>`).includes('style='), css)
   }
-  assert.ok(run('<path style="fill:#f00" d="M0 0"/>').includes('style="fill:#f00"'))
+  assert.ok(!run('<rect fill="image-set(&quot;https://e.com&quot; 1x)"/>').includes('e.com'))
+  assert.ok(run('<g transform="translate(1 2) rotate(3)" fill="rgb(1,2,3)"/>').includes('translate(1 2) rotate(3)'))
+})
+
+test('un SVG hostil no bloquea el servidor', () => {
+  const started = Date.now()
+  run(`<style>${'/*a'.repeat(100_000)}</style>`)
+  run(`<style>${'a{'.repeat(200_000)}</style>`)
+  run(`<style>${'.a{fill:red}'.repeat(40_000)}</style>${'<path class="a"/>'.repeat(20)}`)
+  run(`<path style="${'url('.repeat(100_000)}"/>`)
+  run(`<style>g{${'fill:red;'.repeat(5000)}}</style>${'<g/>'.repeat(50_000)}`)
+  assert.ok(Date.now() - started < 1500, `${Date.now() - started} ms`)
 })
 
 test('una imagen incrustada solo puede ser ráster', () => {

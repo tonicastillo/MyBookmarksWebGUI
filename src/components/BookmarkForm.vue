@@ -533,16 +533,30 @@ const isHttpUrl = (value: string): boolean => {
   }
 };
 
+// Lo último que puso el autorrelleno. Un campo que aún lo conserva no lo ha
+// escrito el usuario, así que otra respuesta puede sustituirlo.
+const autoFilled = {
+  url: "",
+  name: "",
+  subtitle: "",
+  categoryId: "",
+  imageFile: null as File | null,
+};
+
 const applyIcon = (dataUrl: string, mime: string) => {
   const file = dataUrlToFile(dataUrl, mime);
   if (!file) return;
+  autoFilled.imageFile = file;
+  svgContent.value = null;
+  svgModified.value = false;
+  selectedSvgColors.value = new Set();
   imageFile.value = file;
   imagePreview.value = dataUrl;
   removeImage.value = false;
   if (mime === "image/svg+xml") loadSvgFromFile(file);
 };
 
-// Rellena solo lo que esté vacío al llegar la respuesta: nunca pisa lo escrito.
+// Se comprueba al llegar la respuesta: nunca pisa lo que haya escrito el usuario.
 const enrichFromUrl = async () => {
   const target = url.value.trim();
   if (!isHttpUrl(target)) return;
@@ -555,13 +569,37 @@ const enrichFromUrl = async () => {
       !isMegaCard.value,
   );
   if (!result) return;
-  if (!name.value.trim()) name.value = result.name;
-  if (!subtitle.value.trim()) subtitle.value = result.subtitle;
-  if (!categoryId.value && !parentBookmarkId.value && result.categoryId) {
-    categoryId.value = result.categoryId;
+  // De otra URL no debe quedar nada; al reintentar la misma, lo ya obtenido vale.
+  const otherUrl = target !== autoFilled.url;
+  autoFilled.url = target;
+
+  if (!name.value.trim() || name.value === autoFilled.name) {
+    name.value = autoFilled.name = result.name;
   }
-  if (!currentImageUrl.value && result.icon) {
-    applyIcon(result.icon.dataUrl, result.icon.mime);
+  if (!subtitle.value.trim() || subtitle.value === autoFilled.subtitle) {
+    if (result.subtitle || otherUrl) {
+      subtitle.value = autoFilled.subtitle = result.subtitle;
+    }
+  }
+  const canSetCategory =
+    !categoryId.value || categoryId.value === autoFilled.categoryId;
+  if (canSetCategory && !parentBookmarkId.value) {
+    if (result.categoryId || otherUrl) {
+      categoryId.value = autoFilled.categoryId = result.categoryId ?? "";
+    }
+  }
+  const hasAutoIcon =
+    imageFile.value !== null &&
+    imageFile.value === autoFilled.imageFile &&
+    !svgModified.value;
+  if (!currentImageUrl.value || hasAutoIcon) {
+    if (result.icon) {
+      applyIcon(result.icon.dataUrl, result.icon.mime);
+    } else if (hasAutoIcon && otherUrl) {
+      handleRemoveImage();
+      removeImage.value = false;
+      autoFilled.imageFile = null;
+    }
   }
 };
 
@@ -664,6 +702,13 @@ watch(
     imagePreview.value = null;
     removeImage.value = false;
     svgModified.value = false;
+    Object.assign(autoFilled, {
+      url: "",
+      name: "",
+      subtitle: "",
+      categoryId: "",
+      imageFile: null,
+    });
     initialSnapshot.value = buildSnapshot();
   },
 );
@@ -1019,7 +1064,7 @@ watch(
               <button
                 type="button"
                 class="enrich-btn"
-                title="Rellenar los campos vacíos a partir de la URL"
+                title="Rellenar a partir de la URL, sin cambiar lo que hayas escrito"
                 :disabled="enriching || !isHttpUrl(url.trim())"
                 @click="enrichFromUrl"
               >
