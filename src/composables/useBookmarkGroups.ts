@@ -43,3 +43,7 @@ export const groupBookmarksByParent = (bookmarks: Bookmark[]): BookmarkGroup[] =
 
   return groups
 }
+
+/** Comparador: los grupos (mega cards) van antes que los bookmarks sueltos. */
+export const compareMegaCardsFirst = (a: BookmarkGroup, b: BookmarkGroup): number =>
+  Number(b.bookmark.isMegaCard) - Number(a.bookmark.isMegaCard)

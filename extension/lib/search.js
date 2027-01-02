@@ -99,6 +99,9 @@ export const buildTree = (index) => {
     itemsByCategory.get(key).push(node)
   })
 
+  // Mega cards antes que sueltos, como en la app (sort estable).
+  itemsByCategory.forEach((items) => items.sort((a, b) => Number(b.type === 'mega') - Number(a.type === 'mega')))
+
   // Categorías anidadas por padreId, en el orden de la app.
   const sorted = [...index.categories].sort((a, b) => a.order - b.order)
   const categoryIds = new Set(sorted.map((c) => c.id))

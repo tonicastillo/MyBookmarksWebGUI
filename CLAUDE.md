@@ -33,14 +33,96 @@ Aplicación Vue para gestionar y visualizar bookmarks personales. Almacenamiento
 
 ### Tablas
 
-- `categories(id, name, "order", level, padre_id)`
-- `bookmarks(id, name, url, alternate_url, subtitle, category_id, parent_bookmark_id, visible_at_start, status, valoration, color_hue, search_placeholder, search_url_template, image_filename, image_url, created_at, updated_at)`
-- `tags(id, name)` + `bookmark_tags(bookmark_id, tag_id)` (pivot)
-- `bookmarks_fts` virtual (FTS5, sin uso aún — la búsqueda sigue siendo cliente)
+Línea continua: borrar el padre borra los hijos (`ON DELETE CASCADE`). Línea discontinua: la
+referencia queda a `NULL` (`ON DELETE SET NULL`). Se omiten `created_at` y `updated_at`.
+
+```mermaid
+erDiagram
+    users ||--o{ sessions : "user_id"
+    users ||--o{ credentials : "user_id"
+    users |o--o{ categories : "user_id"
+    users |o--o{ bookmarks : "user_id"
+    categories |o..o{ categories : "padre_id"
+    categories |o..o{ bookmarks : "category_id"
+    bookmarks |o--o{ bookmarks : "parent_bookmark_id"
+    bookmarks ||--o{ widgets : "bookmark_id"
+    bookmarks ||--o{ bookmark_tags : "bookmark_id"
+    tags ||--o{ bookmark_tags : "tag_id"
+
+    users {
+        TEXT id PK
+        TEXT username UK
+        TEXT password_hash
+        INTEGER is_admin
+    }
+    sessions {
+        TEXT token PK
+        TEXT user_id FK
+        TEXT expires_at
+    }
+    credentials {
+        TEXT id PK
+        TEXT user_id FK
+        TEXT type
+        TEXT name
+        TEXT data "JSON"
+    }
+    categories {
+        TEXT id PK
+        TEXT padre_id FK
+        TEXT user_id FK
+        TEXT name
+        INTEGER order
+        TEXT color
+    }
+    bookmarks {
+        TEXT id PK
+        TEXT parent_bookmark_id FK
+        TEXT category_id FK
+        TEXT user_id FK
+        TEXT name
+        TEXT url
+        TEXT alternate_urls "JSON"
+        TEXT subtitle
+        INTEGER visible_at_start
+        INTEGER is_mega_card
+        INTEGER valoration
+        TEXT color
+        TEXT image_filename
+        TEXT image_url
+        REAL image_scale
+        TEXT image_bg_color
+        TEXT image_bg_color2
+        TEXT search_placeholder
+        TEXT search_url_template
+        TEXT resboard "JSON"
+    }
+    widgets {
+        TEXT id PK
+        TEXT bookmark_id FK
+        TEXT type
+        INTEGER order
+        TEXT config "JSON"
+    }
+    tags {
+        INTEGER id PK
+        TEXT name UK
+    }
+    bookmark_tags {
+        TEXT bookmark_id PK, FK
+        INTEGER tag_id PK, FK
+    }
+```
+
+- `tags` no tiene `user_id`: las etiquetas son comunes a todos los usuarios.
+- Los widgets de Unraid guardan `credentialId` dentro del JSON `config`, sin clave foránea.
+- `bookmarks_fts(name, subtitle, tags)`: tabla virtual FTS5, sin uso aún — la búsqueda sigue siendo cliente.
 
 Los IDs de bookmarks/categorías importados de Notion son los UUID originales. Los creados desde la app usan `nanoid()`.
 
 ## Modelo de Datos
+
+Definido en `src/types/index.ts`.
 
 ### Bookmark
 ```typescript
@@ -48,19 +130,23 @@ interface Bookmark {
   id: string
   name: string
   url: string                       // vacío si es padre de mega card
-  alternateUrl?: string
   subtitle?: string
   tags: string[]
   categoryId?: string
   visibleAtStart: boolean
-  status: 'Not started' | 'In progress' | 'Done'
-  valoration?: number | null        // 1, 2, 3 o null (sin valorar); se muestra como estrellas
   imageUrl?: string                 // URL servida por backend (/images/...) o externa
-  createdTime: string
+  alternateUrls?: { title: string; url: string }[]
+  isMegaCard: boolean               // grupo: puede ser padre, no puede tener padre
   parentBookmarkId?: string         // mega card: padre del grupo
-  colorHue?: number                 // 0–360, override del color de acento
+  color?: string | null             // hex #rrggbb; si falta, se deriva de la categoría o del id
   searchPlaceholder?: string
   searchUrlTemplate?: string        // con {q}
+  imageScale?: number | null        // 0.5–1
+  imageBgColor?: string | null
+  imageBgColor2?: string | null     // null = sin degradado
+  resboard?: Record<string, unknown> | null
+  valoration?: number | null        // 1, 2, 3 o null (sin valorar); se muestra como estrellas
+  widgets?: Widget[]
 }
 ```
 
@@ -70,14 +156,19 @@ interface Category {
   id: string
   name: string
   order: number
-  level?: number
   padreId?: string
+  color?: string | null
   hijoIds?: string[]
 }
 ```
 
-### Mega cards
-1. Crea un bookmark "padre" con imagen y subtítulo. **Deja `url` vacío** y `visibleAtStart = true`.
+### Mega cards (grupos)
+
+Un grupo funciona visualmente como una categoría, aunque no lo sea. Este modelo padre-hijo está
+reemplazando a las subcategorías (`padreId`), que se usan muy poco: para agrupar bookmarks,
+preferir un grupo a una subcategoría nueva.
+
+1. Crea un bookmark "padre" con `isMegaCard = true`, imagen y subtítulo. **Deja `url` vacío** y `visibleAtStart = true`.
 2. En cada bookmark hijo, asigna `parentBookmarkId` al padre. Los hijos heredan visibilidad del padre.
 3. (Opcional) Búsqueda interna: rellena `searchPlaceholder` y `searchUrlTemplate` (con `{q}`).
 
@@ -113,7 +204,12 @@ Todas las respuestas JSON usan `{ success, data, error? }` (`ApiResponse<T>`).
 4. **Búsqueda**: difusa (Fuse.js) por nombre, subtitle y tags. Tolera erratas
    y transposiciones, ignora acentos y mayúsculas ("camara" encuentra "Cámara").
    Motor y configuración en `src/composables/useFuzzySearch.ts`; con búsqueda
-   activa los resultados se ordenan por relevancia y, a igualdad, por valoración.
+   activa los resultados se ordenan por relevancia y, a igualdad, primero los grupos y
+   después por valoración.
+5. **Los grupos van siempre primero**: dentro de cada categoría, y al filtrar por etiquetas o
+   categoría, las mega cards aparecen antes que los bookmarks sueltos. Única excepción: con
+   búsqueda por texto manda la relevancia. Comparador: `compareMegaCardsFirst` en
+   `src/composables/useBookmarkGroups.ts`; el árbol de la extensión aplica la misma regla en `buildTree`.
 
 ### Caché frontend
 - Al iniciar la app: si hay caché (aunque esté expirada), se muestra al instante; en paralelo se refresca desde el backend.

@@ -11,7 +11,11 @@ import {
   type BookmarkInput
 } from '@/api/client'
 import { useCache } from '@/composables/useCache'
-import { groupBookmarksByParent, type BookmarkGroup } from '@/composables/useBookmarkGroups'
+import {
+  compareMegaCardsFirst,
+  groupBookmarksByParent,
+  type BookmarkGroup
+} from '@/composables/useBookmarkGroups'
 import {
   createBookmarkFuse,
   fuzzySearchBookmarks,
@@ -123,11 +127,13 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
    * - El "lead" del grupo es el bookmark visible (padre o suelto).
    * - Los hijos se añaden desde el set completo de bookmarks, ignorando su propio
    *   `visibleAtStart` (un padre visible muestra siempre toda su familia).
+   * - Las mega cards van primero; dentro de cada bloque se conserva el orden original.
    */
   const getVisibleGroupsByCategory = (categoryId: string): BookmarkGroup[] => {
     const allGroups = groupBookmarksByParent(bookmarks.value)
     return allGroups
       .filter(g => g.bookmark.categoryId === categoryId && g.bookmark.visibleAtStart)
+      .sort(compareMegaCardsFirst)
   }
 
   /**
@@ -180,14 +186,15 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
         return all.some(b => matchesQuery(b) && matchesTags(b))
       })
       // Primero por relevancia de la búsqueda (en tramos, para que pequeñas
-      // diferencias de score no manden) y después por valoración.
+      // diferencias de score no manden), después mega cards antes que sueltos
+      // y por último por valoración. Sin texto, las mega cards van siempre primero.
       // Array.sort es estable, así que el resto conserva el orden original.
       .sort((a, b) => {
         if (scores) {
           const byRelevance = relevanceBucket(queryScore(a)) - relevanceBucket(queryScore(b))
           if (byRelevance !== 0) return byRelevance
         }
-        return groupScore(b) - groupScore(a)
+        return compareMegaCardsFirst(a, b) || groupScore(b) - groupScore(a)
       })
   }
 
